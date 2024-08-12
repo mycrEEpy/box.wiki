@@ -1,0 +1,414 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>box: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/mycreepy/box/box.go (87.1%)</option>
+				
+				<option value="file1">github.com/mycreepy/box/examples/main.go (0.0%)</option>
+				
+				<option value="file2">github.com/mycreepy/box/options.go (90.0%)</option>
+				
+				<option value="file3">github.com/mycreepy/box/util.go (100.0%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package box
+
+import (
+        "context"
+        "errors"
+        "fmt"
+        "log/slog"
+        "os"
+        "os/signal"
+        "strings"
+        "syscall"
+        "time"
+
+        "github.com/labstack/echo/v4"
+)
+
+// DefaultConfig is the default Config for a Box.
+var DefaultConfig = Config{
+        ListenAddress: ":8000",
+}
+
+// Box is the main struct of this package which should be embedded into other structs.
+type Box struct {
+        Config Config
+
+        Context       context.Context
+        cancelContext context.CancelFunc
+
+        Logger       *slog.Logger
+        loggerGlobal bool
+
+        WebServer *WebServer
+}
+
+// WebServer provides the web server functionality of Box by embedding an Echo instance.
+type WebServer struct {
+        *echo.Echo
+        defaultLivenessProbe  func(c echo.Context) error
+        defaultReadinessProbe func(c echo.Context) error
+}
+
+// Config is the configuration struct for a Box.
+type Config struct {
+        LogLevel      string `yaml:"logLevel"`
+        ListenAddress string `yaml:"listenAddress"`
+        TLSCertFile   string `yaml:"tlsCertFile"`
+        TLSKeyFile    string `yaml:"tlsKeyFile"`
+}
+
+type configWrapper struct {
+        Config Config `json:"box" yaml:"box"`
+}
+
+// New constructs a new Box with various Option parameters and a Context,
+// which is canceled when the SIGINT or SIGTERM signals are received.
+func New(options ...Option) *Box <span class="cov8" title="1">{
+        ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+
+        box := &amp;Box{
+                Context:       ctx,
+                cancelContext: cancel,
+        }
+
+        WithConfig(DefaultConfig)(box)
+
+        for _, option := range options </span><span class="cov8" title="1">{
+                option(box)
+        }</span>
+
+        <span class="cov8" title="1">box.Logger = setupLogger(box.Config.LogLevel)
+
+        if box.loggerGlobal </span><span class="cov8" title="1">{
+                slog.SetDefault(box.Logger)
+        }</span>
+
+        <span class="cov8" title="1">return box</span>
+}
+
+func setupLogger(levelStr string) *slog.Logger <span class="cov8" title="1">{
+        if isRunningInKubernetes() </span><span class="cov8" title="1">{
+                return slog.New(slog.NewJSONHandler(os.Stdout, &amp;slog.HandlerOptions{
+                        Level: parseLogLevel(levelStr, slog.LevelInfo),
+                }))
+        }</span>
+
+        <span class="cov8" title="1">return slog.New(slog.NewTextHandler(os.Stdout, &amp;slog.HandlerOptions{
+                Level: parseLogLevel(levelStr, slog.LevelDebug),
+        }))</span>
+}
+
+func parseLogLevel(levelStr string, defaultLevel slog.Level) slog.Level <span class="cov8" title="1">{
+        switch strings.ToLower(levelStr) </span>{
+        case "":<span class="cov8" title="1">
+                return defaultLevel</span>
+        case "debug":<span class="cov8" title="1">
+                return slog.LevelDebug</span>
+        case "info":<span class="cov0" title="0">
+                return slog.LevelInfo</span>
+        case "warn":<span class="cov8" title="1">
+                return slog.LevelWarn</span>
+        case "error":<span class="cov8" title="1">
+                return slog.LevelError</span>
+        default:<span class="cov0" title="0">
+                panic(fmt.Errorf("unknown log level: %s", levelStr))</span>
+        }
+}
+
+// CancelContext cancels the Context of the Box.
+func (box *Box) CancelContext() <span class="cov8" title="1">{
+        box.cancelContext()
+}</span>
+
+// ListenAndServe starts the listener of the WebServer and blocks until the Context of the Box is canceled.
+// If TLSCertFile &amp; TLSKeyFile are set, it starts an HTTPS server, otherwise an HTTP server.
+// If the WebServer is not initialized, it returns an error.
+func (box *Box) ListenAndServe() error <span class="cov8" title="1">{
+        if box.WebServer == nil </span><span class="cov0" title="0">{
+                return errors.New("web server has not been initialized")
+        }</span>
+
+        <span class="cov8" title="1">defer box.cancelContext()
+
+        go func() </span><span class="cov8" title="1">{
+                &lt;-box.Context.Done()
+
+                shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 30*time.Second)
+                defer shutdownCancel()
+
+                _ = box.WebServer.Echo.Shutdown(shutdownCtx)
+        }</span>()
+
+        <span class="cov8" title="1">if len(box.Config.TLSCertFile) &gt; 0 &amp;&amp; len(box.Config.TLSKeyFile) &gt; 0 </span><span class="cov0" title="0">{
+                return box.WebServer.Echo.StartTLS(box.Config.ListenAddress, box.Config.TLSCertFile, box.Config.TLSKeyFile)
+        }</span>
+
+        <span class="cov8" title="1">return box.WebServer.Echo.Start(box.Config.ListenAddress)</span>
+}
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package main
+
+import (
+        "errors"
+        "log/slog"
+        "net/http"
+
+        "github.com/labstack/echo/v4"
+        "github.com/mycreepy/box"
+)
+
+type App struct {
+        *box.Box
+}
+
+func (app *App) helloWorld(c echo.Context) error <span class="cov0" title="0">{
+        return c.String(http.StatusOK, "Hello, World!")
+}</span>
+
+func main() <span class="cov0" title="0">{
+        app := App{
+                Box: box.New(
+                        box.WithConfigFromPath("./config.yml"),
+                        box.WithWebServer(),
+                ),
+        }
+
+        app.WebServer.GET("/", app.helloWorld)
+
+        app.Logger.Info("starting webserver", slog.String("listenAddress", app.Config.ListenAddress))
+
+        err := app.ListenAndServe()
+        if err != nil &amp;&amp; !errors.Is(err, http.ErrServerClosed) </span><span class="cov0" title="0">{
+                panic(err)</span>
+        }
+}
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package box
+
+import (
+        "flag"
+        "net/http"
+        "os"
+
+        "github.com/labstack/echo-contrib/echoprometheus"
+        "github.com/labstack/echo/v4"
+        "github.com/labstack/echo/v4/middleware"
+        "gopkg.in/yaml.v3"
+)
+
+// Option is a modifier function which can alter the provided functionality of a Box.
+type Option func(*Box)
+
+// WithConfig configures the Box with the given Config.
+func WithConfig(config Config) Option <span class="cov8" title="1">{
+        return func(box *Box) </span><span class="cov8" title="1">{
+                box.Config = config
+        }</span>
+}
+
+// WithConfigFromPath reads a configuration file from the given path and calls WithConfig.
+func WithConfigFromPath(path string) Option <span class="cov8" title="1">{
+        return func(box *Box) </span><span class="cov8" title="1">{
+                file, err := os.Open(path)
+                if err != nil </span><span class="cov0" title="0">{
+                        panic(err)</span>
+                }
+
+                <span class="cov8" title="1">defer file.Close()
+
+                var wrapper configWrapper
+
+                err = yaml.NewDecoder(file).Decode(&amp;wrapper)
+                if err != nil </span><span class="cov0" title="0">{
+                        panic(err)</span>
+                }
+
+                <span class="cov8" title="1">WithConfig(wrapper.Config)(box)</span>
+        }
+}
+
+// WithFlags registers all Config fields as flags with the flag package and calls flag.Parse.
+// The registered flags are:
+//
+//        -log-level
+//        -listen-address
+//        -tls-cert-file
+//        -tls-key-file
+func WithFlags() Option <span class="cov8" title="1">{
+        return func(box *Box) </span><span class="cov8" title="1">{
+                flag.StringVar(&amp;box.Config.LogLevel, "log-level", box.Config.LogLevel, "Log level")
+                flag.StringVar(&amp;box.Config.ListenAddress, "listen-address", box.Config.ListenAddress, "Webserver listen address")
+                flag.StringVar(&amp;box.Config.TLSCertFile, "tls-cert-file", box.Config.TLSCertFile, "Webserver TLS certificate file")
+                flag.StringVar(&amp;box.Config.TLSKeyFile, "tls-key-file", box.Config.TLSKeyFile, "Webserver TLS key file")
+
+                flag.Parse()
+        }</span>
+}
+
+// WithGlobalLogger sets the global slog logger to the Box's logger.
+func WithGlobalLogger() Option <span class="cov8" title="1">{
+        return func(box *Box) </span><span class="cov8" title="1">{
+                box.loggerGlobal = true
+        }</span>
+}
+
+// WithWebServer enables the web server functionality provided by WebServer.
+func WithWebServer() Option <span class="cov8" title="1">{
+        return func(box *Box) </span><span class="cov8" title="1">{
+                box.WebServer = &amp;WebServer{
+                        Echo: echo.New(),
+                        defaultLivenessProbe: func(c echo.Context) error </span><span class="cov8" title="1">{
+                                return c.NoContent(http.StatusOK)
+                        }</span>,
+                        defaultReadinessProbe: func(c echo.Context) error <span class="cov0" title="0">{
+                                return c.NoContent(http.StatusOK)
+                        }</span>,
+                }
+
+                <span class="cov8" title="1">box.WebServer.HideBanner = true
+                box.WebServer.HidePort = true
+
+                if box.Config.ListenAddress == "" </span><span class="cov0" title="0">{
+                        box.Config.ListenAddress = ":8000"
+                }</span>
+
+                <span class="cov8" title="1">box.WebServer.Use(middleware.Recover(), echoprometheus.NewMiddleware("box_webserver"))
+
+                box.WebServer.GET("/metrics", echoprometheus.NewHandler())
+                box.WebServer.GET("/healthz", box.WebServer.defaultLivenessProbe)
+                box.WebServer.GET("/readyz", box.WebServer.defaultReadinessProbe)</span>
+        }
+}
+
+// WithLivenessProbe allows to override the default liveness probe of the WebServer.
+func WithLivenessProbe(probe func(c echo.Context) error) Option <span class="cov8" title="1">{
+        return func(box *Box) </span><span class="cov8" title="1">{
+                if box.WebServer == nil </span><span class="cov8" title="1">{
+                        WithWebServer()(box)
+                }</span>
+
+                <span class="cov8" title="1">box.WebServer.GET("/healthz", probe)</span>
+        }
+}
+
+// WithReadinessProbe allows to override the default readiness probe of the WebServer.
+func WithReadinessProbe(probe func(c echo.Context) error) Option <span class="cov8" title="1">{
+        return func(box *Box) </span><span class="cov8" title="1">{
+                if box.WebServer == nil </span><span class="cov8" title="1">{
+                        WithWebServer()(box)
+                }</span>
+
+                <span class="cov8" title="1">box.WebServer.GET("/readyz", probe)</span>
+        }
+}
+</pre>
+		
+		<pre class="file" id="file3" style="display: none">package box
+
+import "os"
+
+func isRunningInKubernetes() bool <span class="cov8" title="1">{
+        _, exists := os.LookupEnv("KUBERNETES_SERVICE_HOST")
+        return exists
+}</span>
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
