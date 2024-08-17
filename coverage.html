@@ -59,7 +59,7 @@
 				
 				<option value="file1">github.com/mycreepy/box/examples/main.go (0.0%)</option>
 				
-				<option value="file2">github.com/mycreepy/box/options.go (90.0%)</option>
+				<option value="file2">github.com/mycreepy/box/options.go (88.1%)</option>
 				
 				<option value="file3">github.com/mycreepy/box/util.go (100.0%)</option>
 				
@@ -255,6 +255,7 @@ func main() <span class="cov0" title="0">{
 		<pre class="file" id="file2" style="display: none">package box
 
 import (
+        "errors"
         "flag"
         "net/http"
         "os"
@@ -264,6 +265,9 @@ import (
         "github.com/labstack/echo/v4/middleware"
         "gopkg.in/yaml.v3"
 )
+
+// ErrFlagsAlreadyParsed indicates that the flag.Parse function has already been called.
+var ErrFlagsAlreadyParsed = errors.New("flag.Parse() has already been called")
 
 // Option is a modifier function which can alter the provided functionality of a Box.
 type Option func(*Box)
@@ -275,7 +279,8 @@ func WithConfig(config Config) Option <span class="cov8" title="1">{
         }</span>
 }
 
-// WithConfigFromPath reads a configuration file from the given path and calls WithConfig.
+// WithConfigFromPath reads a configuration file from the given path, decodes it from YAML and calls WithConfig.
+// Panics if the file can not be opened or decoded.
 func WithConfigFromPath(path string) Option <span class="cov8" title="1">{
         return func(box *Box) </span><span class="cov8" title="1">{
                 file, err := os.Open(path)
@@ -297,6 +302,7 @@ func WithConfigFromPath(path string) Option <span class="cov8" title="1">{
 }
 
 // WithFlags registers all Config fields as flags with the flag package and calls flag.Parse.
+// Panics if flag.Parse has already been called.
 // The registered flags are:
 //
 //        -log-level
@@ -310,8 +316,12 @@ func WithFlags() Option <span class="cov8" title="1">{
                 flag.StringVar(&amp;box.Config.TLSCertFile, "tls-cert-file", box.Config.TLSCertFile, "Webserver TLS certificate file")
                 flag.StringVar(&amp;box.Config.TLSKeyFile, "tls-key-file", box.Config.TLSKeyFile, "Webserver TLS key file")
 
-                flag.Parse()
-        }</span>
+                if flag.Parsed() </span><span class="cov8" title="1">{
+                        panic(ErrFlagsAlreadyParsed)</span>
+                }
+
+                <span class="cov0" title="0">flag.Parse()</span>
+        }
 }
 
 // WithGlobalLogger sets the global slog logger to the Box's logger.
