@@ -302,7 +302,7 @@ func WithConfigFromPath(path string) Option <span class="cov8" title="1">{
 }
 
 // WithFlags registers all Config fields as flags with the flag package and calls flag.Parse.
-// Panics if flag.Parse has already been called.
+// Panics with ErrFlagsAlreadyParsed if flag.Parse has already been called.
 // The registered flags are:
 //
 //        -log-level
