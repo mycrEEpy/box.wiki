@@ -55,13 +55,15 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/mycreepy/box/box.go (87.1%)</option>
+				<option value="file0">github.com/mycreepy/box/box.go (87.5%)</option>
 				
 				<option value="file1">github.com/mycreepy/box/examples/main.go (0.0%)</option>
 				
-				<option value="file2">github.com/mycreepy/box/options.go (88.1%)</option>
+				<option value="file2">github.com/mycreepy/box/flags.go (50.0%)</option>
 				
-				<option value="file3">github.com/mycreepy/box/util.go (100.0%)</option>
+				<option value="file3">github.com/mycreepy/box/options.go (88.2%)</option>
+				
+				<option value="file4">github.com/mycreepy/box/util.go (100.0%)</option>
 				
 				</select>
 			</div>
@@ -139,6 +141,8 @@ func New(options ...Option) *Box <span class="cov8" title="1">{
         }
 
         WithConfig(DefaultConfig)(box)
+
+        setupBoxWithFlags(box)
 
         for _, option := range options </span><span class="cov8" title="1">{
                 option(box)
@@ -234,9 +238,10 @@ func (app *App) helloWorld(c echo.Context) error <span class="cov0" title="0">{
 }</span>
 
 func main() <span class="cov0" title="0">{
+        box.MustRegisterAndParseFlags()
+
         app := App{
                 Box: box.New(
-                        box.WithConfigFromPath("./config.yml"),
                         box.WithWebServer(),
                 ),
         }
@@ -257,6 +262,67 @@ func main() <span class="cov0" title="0">{
 import (
         "errors"
         "flag"
+)
+
+var (
+        logLevel      string
+        listenAddress string
+        tlsCertFile   string
+        tlsKeyFile    string
+)
+
+// MustRegisterFlags registers all Config fields as flags with the flag package and calls flag.Parse.
+// Panics if a flag has already been registered.
+// The registered flags are:
+//
+//        -log-level
+//        -listen-address
+//        -tls-cert-file
+//        -tls-key-file
+func MustRegisterFlags() <span class="cov8" title="1">{
+        flag.StringVar(&amp;logLevel, "log-level", logLevel, "Log level")
+        flag.StringVar(&amp;listenAddress, "listen-address", listenAddress, "Webserver listen address")
+        flag.StringVar(&amp;tlsCertFile, "tls-cert-file", tlsCertFile, "Webserver TLS certificate file")
+        flag.StringVar(&amp;tlsKeyFile, "tls-key-file", tlsKeyFile, "Webserver TLS key file")
+}</span>
+
+// ErrFlagsAlreadyParsed indicates that the flag.Parse function has already been called.
+var ErrFlagsAlreadyParsed = errors.New("flag.Parse() has already been called")
+
+// MustRegisterAndParseFlags calls MustRegisterFlags &amp; flag.Parse.
+// Panics with ErrFlagsAlreadyParsed if flag.Parse has already been called.
+func MustRegisterAndParseFlags() <span class="cov0" title="0">{
+        MustRegisterFlags()
+
+        if flag.Parsed() </span><span class="cov0" title="0">{
+                panic(ErrFlagsAlreadyParsed)</span>
+        }
+
+        <span class="cov0" title="0">flag.Parse()</span>
+}
+
+func setupBoxWithFlags(box *Box) <span class="cov8" title="1">{
+        if len(logLevel) &gt; 0 </span><span class="cov0" title="0">{
+                box.Config.LogLevel = logLevel
+        }</span>
+
+        <span class="cov8" title="1">if len(listenAddress) &gt; 0 </span><span class="cov0" title="0">{
+                box.Config.ListenAddress = listenAddress
+        }</span>
+
+        <span class="cov8" title="1">if len(tlsCertFile) &gt; 0 </span><span class="cov0" title="0">{
+                box.Config.TLSCertFile = tlsCertFile
+        }</span>
+
+        <span class="cov8" title="1">if len(tlsKeyFile) &gt; 0 </span><span class="cov0" title="0">{
+                box.Config.TLSKeyFile = tlsKeyFile
+        }</span>
+}
+</pre>
+		
+		<pre class="file" id="file3" style="display: none">package box
+
+import (
         "net/http"
         "os"
 
@@ -265,9 +331,6 @@ import (
         "github.com/labstack/echo/v4/middleware"
         "gopkg.in/yaml.v3"
 )
-
-// ErrFlagsAlreadyParsed indicates that the flag.Parse function has already been called.
-var ErrFlagsAlreadyParsed = errors.New("flag.Parse() has already been called")
 
 // Option is a modifier function which can alter the provided functionality of a Box.
 type Option func(*Box)
@@ -298,29 +361,6 @@ func WithConfigFromPath(path string) Option <span class="cov8" title="1">{
                 }
 
                 <span class="cov8" title="1">WithConfig(wrapper.Config)(box)</span>
-        }
-}
-
-// WithFlags registers all Config fields as flags with the flag package and calls flag.Parse.
-// Panics with ErrFlagsAlreadyParsed if flag.Parse has already been called.
-// The registered flags are:
-//
-//        -log-level
-//        -listen-address
-//        -tls-cert-file
-//        -tls-key-file
-func WithFlags() Option <span class="cov8" title="1">{
-        return func(box *Box) </span><span class="cov8" title="1">{
-                flag.StringVar(&amp;box.Config.LogLevel, "log-level", box.Config.LogLevel, "Log level")
-                flag.StringVar(&amp;box.Config.ListenAddress, "listen-address", box.Config.ListenAddress, "Webserver listen address")
-                flag.StringVar(&amp;box.Config.TLSCertFile, "tls-cert-file", box.Config.TLSCertFile, "Webserver TLS certificate file")
-                flag.StringVar(&amp;box.Config.TLSKeyFile, "tls-key-file", box.Config.TLSKeyFile, "Webserver TLS key file")
-
-                if flag.Parsed() </span><span class="cov8" title="1">{
-                        panic(ErrFlagsAlreadyParsed)</span>
-                }
-
-                <span class="cov0" title="0">flag.Parse()</span>
         }
 }
 
@@ -382,7 +422,7 @@ func WithReadinessProbe(probe func(c echo.Context) error) Option <span class="co
 }
 </pre>
 		
-		<pre class="file" id="file3" style="display: none">package box
+		<pre class="file" id="file4" style="display: none">package box
 
 import "os"
 
