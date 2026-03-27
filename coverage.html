@@ -55,7 +55,7 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/mycreepy/box/box.go (87.2%)</option>
+				<option value="file0">github.com/mycreepy/box/box.go (85.7%)</option>
 				
 				<option value="file1">github.com/mycreepy/box/examples/main.go (0.0%)</option>
 				
@@ -92,7 +92,7 @@ import (
         "syscall"
         "time"
 
-        "github.com/labstack/echo/v4"
+        "github.com/labstack/echo/v5"
 )
 
 // DefaultConfig is the default Config for a Box.
@@ -119,8 +119,8 @@ type Box struct {
 // WebServer provides the web server functionality of Box by embedding an Echo instance.
 type WebServer struct {
         *echo.Echo
-        defaultLivenessProbe  func(c echo.Context) error
-        defaultReadinessProbe func(c echo.Context) error
+        defaultLivenessProbe  echo.HandlerFunc
+        defaultReadinessProbe echo.HandlerFunc
 }
 
 // Config is the configuration struct for a Box.
@@ -218,31 +218,28 @@ func (box *Box) ListenAndServe() error <span class="cov8" title="1">{
 
         <span class="cov8" title="1">defer box.cancelContext()
 
-        go func() </span><span class="cov8" title="1">{
-                &lt;-box.Context.Done()
+        sc := echo.StartConfig{
+                Address:         box.Config.ListenAddress,
+                GracefulTimeout: 30 * time.Second,
+                HideBanner:      true,
+                HidePort:        true,
+        }
 
-                shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 30*time.Second)
-                defer shutdownCancel()
-
-                _ = box.WebServer.Echo.Shutdown(shutdownCtx)
-        }</span>()
-
-        <span class="cov8" title="1">if len(box.Config.TLSCertFile) &gt; 0 &amp;&amp; len(box.Config.TLSKeyFile) &gt; 0 </span><span class="cov0" title="0">{
-                return box.WebServer.Echo.StartTLS(box.Config.ListenAddress, box.Config.TLSCertFile, box.Config.TLSKeyFile)
+        if len(box.Config.TLSCertFile) &gt; 0 &amp;&amp; len(box.Config.TLSKeyFile) &gt; 0 </span><span class="cov0" title="0">{
+                return sc.StartTLS(box.Context, box.WebServer, box.Config.TLSCertFile, box.Config.TLSKeyFile)
         }</span>
 
-        <span class="cov8" title="1">return box.WebServer.Echo.Start(box.Config.ListenAddress)</span>
+        <span class="cov8" title="1">return sc.Start(box.Context, box.WebServer)</span>
 }
 </pre>
 		
 		<pre class="file" id="file1" style="display: none">package main
 
 import (
-        "errors"
         "log/slog"
         "net/http"
 
-        "github.com/labstack/echo/v4"
+        "github.com/labstack/echo/v5"
         "github.com/mycreepy/box"
 )
 
@@ -250,7 +247,7 @@ type App struct {
         *box.Box
 }
 
-func (app *App) helloWorld(c echo.Context) error <span class="cov0" title="0">{
+func (app *App) helloWorld(c *echo.Context) error <span class="cov0" title="0">{
         return c.String(http.StatusOK, "Hello, World!")
 }</span>
 
@@ -266,7 +263,7 @@ func main() <span class="cov0" title="0">{
         app.Logger.Info("starting webserver", slog.String("listenAddress", app.Config.ListenAddress))
 
         err := app.ListenAndServe()
-        if err != nil &amp;&amp; !errors.Is(err, http.ErrServerClosed) </span><span class="cov0" title="0">{
+        if err != nil </span><span class="cov0" title="0">{
                 panic(err)</span>
         }
 }
@@ -342,9 +339,9 @@ import (
         "os"
         "runtime/trace"
 
-        "github.com/labstack/echo-contrib/echoprometheus"
-        "github.com/labstack/echo/v4"
-        "github.com/labstack/echo/v4/middleware"
+        "github.com/labstack/echo-prometheus"
+        "github.com/labstack/echo/v5"
+        "github.com/labstack/echo/v5/middleware"
         "go.yaml.in/yaml/v3"
 )
 
@@ -392,18 +389,15 @@ func WithWebServer() Option <span class="cov8" title="1">{
         return func(box *Box) </span><span class="cov8" title="1">{
                 box.WebServer = &amp;WebServer{
                         Echo: echo.New(),
-                        defaultLivenessProbe: func(c echo.Context) error </span><span class="cov8" title="1">{
+                        defaultLivenessProbe: func(c *echo.Context) error </span><span class="cov8" title="1">{
                                 return c.NoContent(http.StatusOK)
                         }</span>,
-                        defaultReadinessProbe: func(c echo.Context) error <span class="cov0" title="0">{
+                        defaultReadinessProbe: func(c *echo.Context) error <span class="cov0" title="0">{
                                 return c.NoContent(http.StatusOK)
                         }</span>,
                 }
 
-                <span class="cov8" title="1">box.WebServer.HideBanner = true
-                box.WebServer.HidePort = true
-
-                if box.Config.ListenAddress == "" </span><span class="cov0" title="0">{
+                <span class="cov8" title="1">if box.Config.ListenAddress == "" </span><span class="cov0" title="0">{
                         box.Config.ListenAddress = ":8000"
                 }</span>
 
@@ -416,24 +410,26 @@ func WithWebServer() Option <span class="cov8" title="1">{
 }
 
 // WithLivenessProbe allows to override the default liveness probe of the WebServer.
-func WithLivenessProbe(probe func(c echo.Context) error) Option <span class="cov8" title="1">{
+func WithLivenessProbe(probe echo.HandlerFunc) Option <span class="cov8" title="1">{
         return func(box *Box) </span><span class="cov8" title="1">{
                 if box.WebServer == nil </span><span class="cov8" title="1">{
                         WithWebServer()(box)
                 }</span>
 
-                <span class="cov8" title="1">box.WebServer.GET("/healthz", probe)</span>
+                <span class="cov8" title="1">_ = box.WebServer.Router().Remove(http.MethodGet, "/healthz")
+                box.WebServer.GET("/healthz", probe)</span>
         }
 }
 
 // WithReadinessProbe allows to override the default readiness probe of the WebServer.
-func WithReadinessProbe(probe func(c echo.Context) error) Option <span class="cov8" title="1">{
+func WithReadinessProbe(probe echo.HandlerFunc) Option <span class="cov8" title="1">{
         return func(box *Box) </span><span class="cov8" title="1">{
                 if box.WebServer == nil </span><span class="cov8" title="1">{
                         WithWebServer()(box)
                 }</span>
 
-                <span class="cov8" title="1">box.WebServer.GET("/readyz", probe)</span>
+                <span class="cov8" title="1">_ = box.WebServer.Router().Remove(http.MethodGet, "/readyz")
+                box.WebServer.GET("/readyz", probe)</span>
         }
 }
 
@@ -446,7 +442,7 @@ func WithTraceFlightRecorder(cfg trace.FlightRecorderConfig) Option <span class=
 
                 <span class="cov8" title="1">box.flightRecorder = trace.NewFlightRecorder(cfg)
 
-                box.WebServer.GET("/tracez", func(c echo.Context) error </span><span class="cov0" title="0">{
+                box.WebServer.GET("/tracez", func(c *echo.Context) error </span><span class="cov0" title="0">{
                         if box.flightRecorder == nil || !box.flightRecorder.Enabled() </span><span class="cov0" title="0">{
                                 return c.NoContent(http.StatusServiceUnavailable)
                         }</span>
@@ -454,7 +450,7 @@ func WithTraceFlightRecorder(cfg trace.FlightRecorderConfig) Option <span class=
                         <span class="cov0" title="0">box.flightRecorderMut.Lock()
                         defer box.flightRecorderMut.Unlock()
 
-                        _, err := box.flightRecorder.WriteTo(c.Response().Writer)
+                        _, err := box.flightRecorder.WriteTo(c.Response())
                         return err</span>
                 })
         }
