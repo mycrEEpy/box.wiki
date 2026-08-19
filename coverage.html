@@ -55,13 +55,13 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/mycreepy/box/v2/box.go (85.7%)</option>
+				<option value="file0">github.com/mycreepy/box/v2/box.go (89.4%)</option>
 				
 				<option value="file1">github.com/mycreepy/box/v2/examples/main.go (0.0%)</option>
 				
 				<option value="file2">github.com/mycreepy/box/v2/flags.go (50.0%)</option>
 				
-				<option value="file3">github.com/mycreepy/box/v2/options.go (77.8%)</option>
+				<option value="file3">github.com/mycreepy/box/v2/options.go (74.5%)</option>
 				
 				<option value="file4">github.com/mycreepy/box/v2/util.go (100.0%)</option>
 				
@@ -119,9 +119,61 @@ type Box struct {
 // WebServer provides the web server functionality of Box by embedding an Echo instance.
 type WebServer struct {
         *echo.Echo
+
         defaultLivenessProbe  echo.HandlerFunc
         defaultReadinessProbe echo.HandlerFunc
+
+        probeStateMutex     sync.RWMutex
+        livenessProbeState  probeState
+        readinessProbeState probeState
 }
+
+type probeState struct {
+        Healthy bool   `json:"healthy"`
+        Reason  string `json:"reason,omitempty"`
+}
+
+// IsAlive returns if the applications default liveness probe is healthy.
+// If you use WithLivenessProbe do not use this function.
+func (w *WebServer) IsAlive() bool <span class="cov8" title="1">{
+        w.probeStateMutex.RLock()
+        defer w.probeStateMutex.RUnlock()
+
+        return w.livenessProbeState.Healthy
+}</span>
+
+// IsReady returns if the applications default readiness probe is healthy.
+// If you use WithReadinessProbe do not use this function.
+func (w *WebServer) IsReady() bool <span class="cov8" title="1">{
+        w.probeStateMutex.RLock()
+        defer w.probeStateMutex.RUnlock()
+
+        return w.readinessProbeState.Healthy
+}</span>
+
+// SetAlive sets the state of the applications default liveness probe.
+// If you use WithLivenessProbe do not use this function.
+func (w *WebServer) SetAlive(alive bool, reason string) <span class="cov8" title="1">{
+        w.probeStateMutex.Lock()
+        defer w.probeStateMutex.Unlock()
+
+        w.livenessProbeState = probeState{
+                Healthy: alive,
+                Reason:  reason,
+        }
+}</span>
+
+// SetReady sets the state of the applications default readiness probe.
+// If you use WithReadinessProbe do not use this function.
+func (w *WebServer) SetReady(ready bool, reason string) <span class="cov8" title="1">{
+        w.probeStateMutex.Lock()
+        defer w.probeStateMutex.Unlock()
+
+        w.readinessProbeState = probeState{
+                Healthy: ready,
+                Reason:  reason,
+        }
+}</span>
 
 // Config is the configuration struct for a Box.
 type Config struct {
@@ -388,13 +440,23 @@ func WithGlobalLogger() Option <span class="cov8" title="1">{
 func WithWebServer() Option <span class="cov8" title="1">{
         return func(box *Box) </span><span class="cov8" title="1">{
                 box.WebServer = &amp;WebServer{
-                        Echo: echo.New(),
-                        defaultLivenessProbe: func(c *echo.Context) error </span><span class="cov8" title="1">{
+                        Echo:                echo.New(),
+                        livenessProbeState:  probeState{Healthy: true},
+                        readinessProbeState: probeState{Healthy: true},
+                }
+
+                box.WebServer.defaultLivenessProbe = func(c *echo.Context) error </span><span class="cov8" title="1">{
+                        if box.WebServer.IsAlive() </span><span class="cov8" title="1">{
                                 return c.NoContent(http.StatusOK)
-                        }</span>,
-                        defaultReadinessProbe: func(c *echo.Context) error <span class="cov0" title="0">{
+                        }</span>
+                        <span class="cov0" title="0">return c.JSON(http.StatusServiceUnavailable, box.WebServer.livenessProbeState)</span>
+                }
+
+                <span class="cov8" title="1">box.WebServer.defaultReadinessProbe = func(c *echo.Context) error </span><span class="cov0" title="0">{
+                        if box.WebServer.IsReady() </span><span class="cov0" title="0">{
                                 return c.NoContent(http.StatusOK)
-                        }</span>,
+                        }</span>
+                        <span class="cov0" title="0">return c.JSON(http.StatusServiceUnavailable, box.WebServer.readinessProbeState)</span>
                 }
 
                 <span class="cov8" title="1">if box.Config.ListenAddress == "" </span><span class="cov0" title="0">{
